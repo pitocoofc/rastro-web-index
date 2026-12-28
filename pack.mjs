@@ -1,4 +1,5 @@
-// Gera rastro-dados.zip com todos os arquivos de dados e o codigo do projeto.
+// Gera um ou mais ZIPs com todos os arquivos de dados e o codigo do projeto.
+// Cada ZIP fica abaixo do limite de 100 MB por arquivo do GitHub.
 // Uso: node pack.mjs
 
 import fs from 'node:fs';
@@ -7,7 +8,7 @@ import zlib from 'node:zlib';
 import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
-const OUT = path.join(ROOT, 'rastro-dados.zip');
+const LIMIT = 90 * 1024 * 1024; // alvo por ZIP (limite do GitHub: 100 MB)
 
 const CRC_TABLE = new Uint32Array(256);
 for (let n = 0; n < 256; n++) {
@@ -24,93 +25,122 @@ function crc32(buf) {
 const FIXED_TIME = (12 << 11) | (0 << 5) | 0;               // 12:00:00
 const FIXED_DATE = ((2026 - 1980) << 9) | (12 << 5) | 28;   // 2026-12-28
 
-function collectEntries() {
-  const entries = [];
-  const addDir = (rel) => {
-    const abs = path.join(ROOT, rel);
-    if (!fs.existsSync(abs)) return;
-    for (const name of fs.readdirSync(abs).sort()) {
-      const r = path.join(rel, name).replace(/\\/g, '/');
-      const a = path.join(ROOT, r);
-      if (fs.statSync(a).isFile()) entries.push(r);
-    }
-  };
-  addDir('dados');
-  for (const f of ['README.md', 'relatorio.json', 'crawler.mjs', 'build_site.mjs', 'pack.mjs', 'seeds.txt', 'LICENSE']) {
-    if (fs.existsSync(path.join(ROOT, f))) entries.push(f);
-  }
-  return entries;
+// Arquivos de dados (JSONL) entram em ordem; os demais ficam no primeiro ZIP.
+const dataFiles = fs.readdirSync(path.join(ROOT, 'dados')).filter((f) => f.endsWith('.jsonl')).sort().map((f) => `dados/${f}`);
+const extraFiles = [];
+for (const f of ['README.md', 'relatorio.json', 'crawler.mjs', 'build_site.mjs', 'pack.mjs', 'seeds.txt', 'LICENSE']) {
+  if (fs.existsSync(path.join(ROOT, f))) extraFiles.push(f);
 }
 
-function makeZip(entries) {
+function prepare(rel) {
+  const data = fs.readFileSync(path.join(ROOT, rel));
+  const deflated = zlib.deflateRawSync(data, { level: 9 });
+  const useDeflate = deflated.length < data.length;
+  return {
+    rel,
+    nameBuf: Buffer.from(rel, 'utf8'),
+    crc: crc32(data),
+    raw: data.length,
+    payload: useDeflate ? deflated : data,
+    method: useDeflate ? 8 : 0,
+  };
+}
+
+function buildZip(items) {
   const chunks = [];
   const central = [];
   let offset = 0;
-
-  for (const rel of entries) {
-    const data = fs.readFileSync(path.join(ROOT, rel));
-    const nameBuf = Buffer.from(rel, 'utf8');
-    const crc = crc32(data);
-    const deflated = zlib.deflateRawSync(data, { level: 9 });
-    const useDeflate = deflated.length < data.length;
-    const payload = useDeflate ? deflated : data;
-    const method = useDeflate ? 8 : 0;
-
+  for (const it of items) {
     const local = Buffer.alloc(30);
     local.writeUInt32LE(0x04034b50, 0);
     local.writeUInt16LE(20, 4);
     local.writeUInt16LE(0x0800, 6);            // nomes em UTF-8
-    local.writeUInt16LE(method, 8);
+    local.writeUInt16LE(it.method, 8);
     local.writeUInt16LE(FIXED_TIME, 10);
     local.writeUInt16LE(FIXED_DATE, 12);
-    local.writeUInt32LE(crc, 14);
-    local.writeUInt32LE(payload.length, 18);
-    local.writeUInt32LE(data.length, 22);
-    local.writeUInt16LE(nameBuf.length, 26);
+    local.writeUInt32LE(it.crc, 14);
+    local.writeUInt32LE(it.payload.length, 18);
+    local.writeUInt32LE(it.raw, 22);
+    local.writeUInt16LE(it.nameBuf.length, 26);
     local.writeUInt16LE(0, 28);
-
-    chunks.push(local, nameBuf, payload);
+    chunks.push(local, it.nameBuf, it.payload);
 
     const cd = Buffer.alloc(46);
     cd.writeUInt32LE(0x02014b50, 0);
     cd.writeUInt16LE(0x031e, 4);               // feito por: Unix, zip 3.0
     cd.writeUInt16LE(20, 6);
     cd.writeUInt16LE(0x0800, 8);
-    cd.writeUInt16LE(method, 10);
+    cd.writeUInt16LE(it.method, 10);
     cd.writeUInt16LE(FIXED_TIME, 12);
     cd.writeUInt16LE(FIXED_DATE, 14);
-    cd.writeUInt32LE(crc, 16);
-    cd.writeUInt32LE(payload.length, 20);
-    cd.writeUInt32LE(data.length, 24);
-    cd.writeUInt16LE(nameBuf.length, 28);
+    cd.writeUInt32LE(it.crc, 16);
+    cd.writeUInt32LE(it.payload.length, 20);
+    cd.writeUInt32LE(it.raw, 24);
+    cd.writeUInt16LE(it.nameBuf.length, 28);
     cd.writeUInt16LE(0, 30);
     cd.writeUInt16LE(0, 32);
     cd.writeUInt16LE(0, 34);
     cd.writeUInt16LE(0, 36);
     cd.writeUInt32LE((0o100644 << 16) >>> 0, 38); // atributos externos
     cd.writeUInt32LE(offset, 42);
-    central.push(cd, nameBuf);
-
-    offset += local.length + nameBuf.length + payload.length;
-    console.log(`+ ${rel} (${data.length} bytes -> ${payload.length} bytes)`);
+    central.push(cd, it.nameBuf);
+    offset += local.length + it.nameBuf.length + it.payload.length;
   }
-
   const centralBuf = Buffer.concat(central);
   const eocd = Buffer.alloc(22);
   eocd.writeUInt32LE(0x06054b50, 0);
   eocd.writeUInt16LE(0, 4);
   eocd.writeUInt16LE(0, 6);
-  eocd.writeUInt16LE(entries.length, 8);
-  eocd.writeUInt16LE(entries.length, 10);
+  eocd.writeUInt16LE(items.length, 8);
+  eocd.writeUInt16LE(items.length, 10);
   eocd.writeUInt32LE(centralBuf.length, 12);
   eocd.writeUInt32LE(offset, 16);
   eocd.writeUInt16LE(0, 20);
-
   return Buffer.concat([...chunks, centralBuf, eocd]);
 }
 
-const entries = collectEntries();
-if (!entries.length) { console.error('Nenhum arquivo para empacotar.'); process.exit(1); }
-const zip = makeZip(entries);
-fs.writeFileSync(OUT, zip);
-console.log(`ZIP criado: ${OUT} (${(zip.length / (1024 * 1024)).toFixed(2)} MB, ${entries.length} arquivos)`);
+if (!dataFiles.length) { console.error('Nenhum arquivo de dados para empacotar.'); process.exit(1); }
+
+// Remove ZIPs antigos.
+for (const f of fs.readdirSync(ROOT)) {
+  if (/^rastro-dados(?:-\d+)?\.zip$/.test(f)) fs.rmSync(path.join(ROOT, f));
+}
+
+const volumes = [];
+let current = [];
+let currentCompressed = 0;
+
+const extras = extraFiles.map(prepare);
+for (const it of extras) { current.push(it); currentCompressed += it.payload.length + 76 + it.nameBuf.length; }
+
+for (const rel of dataFiles) {
+  const it = prepare(rel);
+  const est = it.payload.length + 76 + it.nameBuf.length;
+  if (current.length && currentCompressed + est > LIMIT) {
+    volumes.push(current);
+    current = [];
+    currentCompressed = 0;
+  }
+  if (it.payload.length + 76 + it.nameBuf.length > LIMIT) {
+    console.error(`Arquivo grande demais para um ZIP unico: ${rel}`);
+    process.exit(1);
+  }
+  console.log(`+ ${rel} (${it.raw} bytes -> ${it.payload.length} bytes)`);
+  current.push(it);
+  currentCompressed += est;
+}
+if (current.length) volumes.push(current);
+
+const made = [];
+volumes.forEach((items, idx) => {
+  const zip = buildZip(items);
+  if (zip.length > LIMIT + 8 * 1024 * 1024) {
+    console.error(`ZIP ${idx + 1} passou do alvo: ${(zip.length / 1048576).toFixed(2)} MB`);
+    process.exit(1);
+  }
+  const name = idx === 0 ? 'rastro-dados.zip' : `rastro-dados-${idx + 1}.zip`;
+  fs.writeFileSync(path.join(ROOT, name), zip);
+  made.push({ name, bytes: zip.length, itens: items.map((i) => i.rel) });
+  console.log(`ZIP criado: ${name} (${(zip.length / (1024 * 1024)).toFixed(2)} MB, ${items.length} arquivos)`);
+});
+console.log(JSON.stringify(made, null, 2));

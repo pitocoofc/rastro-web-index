@@ -1,19 +1,13 @@
 {
   "projeto": "Rastro Web Index",
-  "gerado_em": "2026-12-28T16:37:20.169Z",
-  "duracao_segundos": 1688,
-  "paginas_capturadas": 50000,
-  "tentativas": 57918,
-  "hosts_conhecidos": 900,
-  "hosts_com_paginas": 86,
-  "urls_descobertas": 485485,
-  "bloqueadas_por_robots": 723,
-  "respostas_nao_html_ou_nao_200": 1998,
-  "tipos_ignorados": 1846,
-  "erros_de_rede": 3258,
-  "erros_de_parse": 0,
-  "total_bytes_jsonl": 184250601,
-  "total_mb_jsonl": 175.72,
+  "gerado_em": "2026-12-28T18:29:26.182Z",
+  "paginas_capturadas": 130000,
+  "hosts_com_paginas": 189,
+  "sites_coleta_inicial": 147,
+  "sites_expansao": 184,
+  "sites_novos_na_expansao": 42,
+  "total_bytes_jsonl": 462468290,
+  "total_mb_jsonl": 441.04,
   "limite_bytes_por_arquivo": 52428800,
   "arquivos": [
     {
@@ -35,8 +29,77 @@
       "file": "rastro-0004.jsonl",
       "bytes": 26968972,
       "records": 7059
+    },
+    {
+      "file": "rastro-0005.jsonl",
+      "bytes": 3161514,
+      "records": 1081
+    },
+    {
+      "file": "rastro-0006.jsonl",
+      "bytes": 796513,
+      "records": 250
+    },
+    {
+      "file": "rastro-0007.jsonl",
+      "bytes": 5218,
+      "records": 3
+    },
+    {
+      "file": "rastro-0008.jsonl",
+      "bytes": 2510517,
+      "records": 791
+    },
+    {
+      "file": "rastro-0009.jsonl",
+      "bytes": 1051520,
+      "records": 317
+    },
+    {
+      "file": "rastro-0010.jsonl",
+      "bytes": 52427261,
+      "records": 15534
+    },
+    {
+      "file": "rastro-0011.jsonl",
+      "bytes": 52428498,
+      "records": 15628
+    },
+    {
+      "file": "rastro-0012.jsonl",
+      "bytes": 52425435,
+      "records": 15298
+    },
+    {
+      "file": "rastro-0013.jsonl",
+      "bytes": 52427975,
+      "records": 14364
+    },
+    {
+      "file": "rastro-0014.jsonl",
+      "bytes": 52424868,
+      "records": 14357
+    },
+    {
+      "file": "rastro-0015.jsonl",
+      "bytes": 8558370,
+      "records": 2377
     }
   ],
+  "idiomas": {
+    "en": 78658,
+    "pt": 18745,
+    "sem": 15371,
+    "fr": 2290,
+    "ja": 1791,
+    "es": 1684,
+    "zh": 1477,
+    "nl": 1033,
+    "de": 974,
+    "it": 865,
+    "ru": 820,
+    "ko": 735
+  },
   "campos": [
     "id",
     "url",
@@ -58,5 +121,34 @@
     "elapsed_ms",
     "size_bytes"
   ],
-  "user_agent": "RastroBot/1.0 (+https://github.com/pitocoofc/rastro-web-index; crawler de indice web)"
+  "user_agent": "RastroBot/1.0 (+https://github.com/pitocoofc/rastro-web-index; crawler de indice web)",
+  "coleta_inicial": {
+    "gerado_em": "2026-12-28T16:37:20.169Z",
+    "duracao_segundos": 1688,
+    "paginas_capturadas": 50000,
+    "tentativas": 57918,
+    "hosts_conhecidos": 900,
+    "hosts_com_paginas": 147,
+    "urls_descobertas": 485485,
+    "bloqueadas_por_robots": 723,
+    "respostas_nao_html_ou_nao_200": 1998,
+    "tipos_ignorados": 1846,
+    "erros_de_rede": 3258,
+    "erros_de_parse": 0
+  },
+  "expansao": {
+    "objetivo": "+80.000 paginas dos sites que ja estavam no indice",
+    "modo": "links dos registros atuais; sem sementes novas",
+    "paginas_novas": 80000,
+    "hosts_com_paginas": 184,
+    "sites_novos": 42,
+    "duracao_segundos_rodada_final": 3052,
+    "tentativas": 115216,
+    "urls_descobertas": 709578,
+    "bloqueadas_por_robots": 558,
+    "respostas_nao_html_ou_nao_200": 21764,
+    "tipos_ignorados": 5580,
+    "erros_de_rede": 9670,
+    "erros_de_parse": 0
+  }
 }

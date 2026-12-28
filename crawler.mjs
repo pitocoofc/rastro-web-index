@@ -1,6 +1,8 @@
 // Rastro Web Index — crawler de paginas HTML para motor de busca.
 // Sem dependencias externas. Gera arquivos JSONL de ate 50 MB em ./dados.
 // Uso: node crawler.mjs [--max=50000] [--concurrency=64] [--minutes=75]
+// Expansao: --append --only-existing --seed-existing-links --report=relatorio-faseA.json
+//           --append --only-new-hosts --report=relatorio-faseB.json
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -16,19 +18,33 @@ function arg(name, def) {
   return hit ? Number(hit.split('=')[1]) : def;
 }
 
-const MAX_PAGES = arg('max', Number(process.env.MAX_PAGES || 50000));
+function argStr(name, def) {
+  const hit = process.argv.find((a) => a.startsWith(`--${name}=`));
+  return hit ? hit.slice(name.length + 3) : def;
+}
+
+function flag(name) {
+  return process.argv.includes(`--${name}`);
+}
+
+const TARGET_PAGES = arg('max', Number(process.env.MAX_PAGES || 50000)); // paginas novas desta execucao
 const CONCURRENCY = arg('concurrency', 64);
 const MAX_MINUTES = arg('minutes', 75);
+const APPEND = flag('append');                       // mantem os arquivos existentes
+const ONLY_EXISTING = flag('only-existing');         // so hosts que ja tem paginas no indice
+const ONLY_NEW_HOSTS = flag('only-new-hosts');       // so hosts que ainda nao tem paginas
+const SEED_EXISTING_LINKS = flag('seed-existing-links'); // usa links dos registros atuais como fila inicial
+const REPORT_NAME = argStr('report', 'relatorio.json');
 const PER_HOST = 2;
 const HOST_INTERVAL_MS = 350;
-const HOST_CAP = 1500;        // maximo de tentativas de busca por host
+const HOST_CAP = arg('host-cap', 1500); // maximo de tentativas de busca por host nesta execucao
 const HOST_QUEUE_CAP = 3000;  // maximo de URLs pendentes por host
 const MAX_DEPTH = 10;
 const MAX_QUEUE = 400000;
 const MAX_SEEN = 1200000;
 const MAX_HOSTS = 900;
 const FILE_LIMIT = 50 * 1024 * 1024;
-const FETCH_TIMEOUT_MS = 7000;
+const FETCH_TIMEOUT_MS = arg('timeout', 4500);
 const MAX_BODY_BYTES = 2 * 1024 * 1024;
 const TEXT_LIMIT = 1200;
 const LINKS_STORED = 30;
@@ -42,6 +58,13 @@ const HEADERS = {
 };
 
 const START = Date.now();
+const netErrKinds = {};
+function noteNetErr(e, hostKey) {
+  stats.netErrors++;
+  const code = String(e?.cause?.code || e?.cause?.message || e?.name || e || 'erro').slice(0, 40);
+  const k = `${hostKey || '?'} ${code}`;
+  netErrKinds[k] = (netErrKinds[k] || 0) + 1;
+}
 const stats = {
   captured: 0,
   attempts: 0,
@@ -52,6 +75,7 @@ const stats = {
   notHtmlStatus: 0,
   hostsKnown: 0,
   seenUrls: 0,
+  idlePolls: 0,
 };
 
 function log(msg) {
@@ -63,6 +87,8 @@ function log(msg) {
 // ---------- Normalizacao de URL ----------
 const SKIP_EXT = /\.(?:jpe?g|png|gif|webp|svg|ico|bmp|tiff?|avif|css|js|mjs|cjs|json|xml|rss|atom|pdf|zip|rar|gz|tgz|bz2|xz|7z|tar|mp3|mp4|m4a|m4v|avi|mov|wmv|flv|webm|ogg|ogv|wav|flac|woff2?|ttf|otf|eot|docx?|xlsx?|pptx?|odt|ods|odp|exe|msi|dmg|pkg|apk|ipa|iso|img|bin|torrent|map|wasm|webmanifest|txt|csv|rtf|epub|mobi|ics|vcf)(?:[?#]|$)/i;
 const TRACKING = /^(?:utm_[a-z]+|fbclid|gclid|dclid|msclkid|mc_cid|mc_eid|igshid|ref_src|ref_url|_ga|yclid|twclid)$/i;
+// Links antigos que costumam ser paginas especiais, login, busca ou redirecionamento lento.
+const JUNK_SEED = /(?:Special:|Especial:|[?&]|index\.php|CreateAccount|\/login|\/signin|\/signup|\/register|\/search|\/lookup|\/redirect|\/redir|returnto|oldid=|action=|User:|Usu%C3%A1rio:|Utilizador:|Utilisateur:|Benutzer:|w\/index)/i;
 
 function normalizeUrl(raw, base) {
   if (typeof raw !== 'string') return null;
@@ -92,6 +118,9 @@ function normalizeUrl(raw, base) {
 const hosts = new Map();
 const hostList = [];
 const seen = new Set();
+const existingHosts = new Set();
+const seedLinkCandidates = [];
+let nextId = 0;
 let totalQueued = 0;
 let inflight = 0;
 let stopping = false;
@@ -113,6 +142,8 @@ function addUrl(u, depth) {
   const href = u.href;
   if (seen.has(href)) return false;
   if (seen.size >= MAX_SEEN || totalQueued >= MAX_QUEUE || depth > MAX_DEPTH) return false;
+  if (ONLY_EXISTING && !existingHosts.has(u.host)) return false;
+  if (ONLY_NEW_HOSTS && existingHosts.has(u.host)) return false;
   if (!hosts.has(u.host) && hosts.size >= MAX_HOSTS) return false;
   seen.add(href);
   stats.seenUrls = seen.size;
@@ -191,7 +222,7 @@ async function getRobots(origin) {
   if (!p) {
     p = (async () => {
       try {
-        const r = await fetch(origin + '/robots.txt', { signal: AbortSignal.timeout(3500), headers: { 'user-agent': UA } });
+        const r = await fetch(origin + '/robots.txt', { signal: AbortSignal.timeout(5000), headers: { 'user-agent': UA } });
         if (!r.ok) { try { await r.body?.cancel(); } catch {} return { rules: [], delay: 0 }; }
         const txt = (await r.text()).slice(0, 500000);
         return parseRobots(txt);
@@ -395,7 +426,7 @@ async function readBody(res, maxBytes) {
 
 // ---------- Gravador JSONL com rotacao em 50 MB ----------
 class Writer {
-  constructor(dir, limit) {
+  constructor(dir, limit, append) {
     this.dir = dir;
     this.limit = limit;
     this.index = 0;
@@ -404,8 +435,15 @@ class Writer {
     this.files = [];
     this.totalBytes = 0;
     this.totalRecords = 0;
-    fs.rmSync(dir, { recursive: true, force: true });
-    fs.mkdirSync(dir, { recursive: true });
+    if (append) {
+      fs.mkdirSync(dir, { recursive: true });
+      const existentes = fs.readdirSync(dir).filter((f) => /^rastro-\d+\.jsonl$/.test(f)).sort();
+      const ultimo = existentes[existentes.length - 1];
+      if (ultimo) this.index = parseInt(ultimo.match(/(\d+)/)[1], 10);
+    } else {
+      fs.rmSync(dir, { recursive: true, force: true });
+      fs.mkdirSync(dir, { recursive: true });
+    }
     this.rotate();
   }
   rotate() {
@@ -431,7 +469,48 @@ class Writer {
   }
 }
 
-const writer = new Writer(DATA_DIR, FILE_LIMIT);
+const writer = new Writer(DATA_DIR, FILE_LIMIT, APPEND);
+
+// Le os registros ja gravados: URLs vistas, hosts existentes e maior id.
+function loadExisting() {
+  const files = fs.readdirSync(DATA_DIR).filter((f) => /^rastro-\d+\.jsonl$/.test(f)).sort();
+  let records = 0;
+  for (const f of files) {
+    for (const line of fs.readFileSync(path.join(DATA_DIR, f), 'utf8').split('\n')) {
+      if (!line) continue;
+      let r;
+      try { r = JSON.parse(line); } catch { continue; }
+      records++;
+      if (typeof r.id === 'number' && r.id > nextId) nextId = r.id;
+      for (const raw of [r.url, r.final_url]) {
+        const n = raw ? normalizeUrl(raw) : null;
+        if (n) seen.add(n.href);
+      }
+      try { existingHosts.add(new URL(r.final_url || r.url).host); } catch {}
+    }
+  }
+  if (SEED_EXISTING_LINKS) {
+    const cand = new Set();
+    for (const f of files) {
+      for (const line of fs.readFileSync(path.join(DATA_DIR, f), 'utf8').split('\n')) {
+        if (!line) continue;
+        let r;
+        try { r = JSON.parse(line); } catch { continue; }
+        if (!Array.isArray(r.links)) continue;
+        for (const l of r.links) {
+          const hm = /^https?:\/\/([^/?#]+)/i.exec(l);
+          if (!hm || !existingHosts.has(hm[1].toLowerCase())) continue;
+          const n = normalizeUrl(l);
+          if (n && !JUNK_SEED.test(n.href) && existingHosts.has(n.host) && !seen.has(n.href) && !cand.has(n.href)) {
+            cand.add(n.href);
+            seedLinkCandidates.push(n);
+          }
+        }
+      }
+    }
+  }
+  return { files: files.length, records };
+}
 
 // ---------- Coleta ----------
 let currentHostMsg = '';
@@ -450,8 +529,8 @@ async function processTask({ host, url, depth }) {
       signal: AbortSignal.timeout(FETCH_TIMEOUT_MS),
       headers: HEADERS,
     });
-  } catch {
-    stats.netErrors++;
+  } catch (e) {
+    noteNetErr(e, host.key);
     return;
   }
 
@@ -466,14 +545,14 @@ async function processTask({ host, url, depth }) {
     try { await res.body?.cancel(); } catch {}
     return;
   }
-  if (stats.captured >= MAX_PAGES) {
+  if (stats.captured >= TARGET_PAGES) {
     try { await res.body?.cancel(); } catch {}
     return;
   }
 
   let buf;
   try { buf = await readBody(res, MAX_BODY_BYTES); }
-  catch { stats.netErrors++; return; }
+  catch (e) { noteNetErr(e, host.key); return; }
   if (!buf.length) return;
 
   let page;
@@ -485,10 +564,10 @@ async function processTask({ host, url, depth }) {
     return;
   }
 
-  if (stats.captured >= MAX_PAGES) return;
+  if (stats.captured >= TARGET_PAGES) return;
   stats.captured++;
   const rec = {
-    id: stats.captured,
+    id: ++nextId,
     url,
     final_url: res.url || url,
     status: res.status,
@@ -510,9 +589,8 @@ async function processTask({ host, url, depth }) {
   };
   writer.write(rec);
   host.captured++;
-  stats.captured = writer.totalRecords;
 
-  if (stats.captured >= MAX_PAGES) { stop('limite de paginas'); return; }
+  if (stats.captured >= TARGET_PAGES) { stop('limite de paginas'); return; }
 
   const headerRobots = (res.headers.get('x-robots-tag') || '').toLowerCase();
   const nofollow = /nofollow/.test(page.metaRobots.toLowerCase()) || /nofollow/.test(headerRobots);
@@ -544,7 +622,8 @@ function progress(force = false) {
   const secs = Math.max(0.001, (now - START) / 1000);
   const rate = stats.captured / secs;
   const mb = (writer.totalBytes / (1024 * 1024)).toFixed(2);
-  log(`progresso: ${stats.captured}/${MAX_PAGES} paginas | ${rate.toFixed(1)}/s | fila=${totalQueued} | hosts=${hostList.length} | tentativas=${stats.attempts} | 403/erros_http=${stats.notHtmlStatus} | rede=${stats.netErrors} | robots=${stats.blockedRobots} | nao_html=${stats.skippedType} | ${mb} MB | arq=${writer.index}`);
+  const topErros = Object.entries(netErrKinds).sort((a, b) => b[1] - a[1]).slice(0, 4).map(([k, v]) => `${k}=${v}`).join(', ');
+  log(`progresso: ${stats.captured}/${TARGET_PAGES} paginas | ${rate.toFixed(1)}/s | fila=${totalQueued} | hosts=${hostList.length} | tentativas=${stats.attempts} | 403/erros_http=${stats.notHtmlStatus} | rede=${stats.netErrors}${topErros ? ' [' + topErros + ']' : ''} | robots=${stats.blockedRobots} | nao_html=${stats.skippedType} | ociosos=${stats.idlePolls} | ${mb} MB | arq=${writer.index}`);
 }
 
 function stop(reason) {
@@ -557,6 +636,7 @@ async function worker() {
   while (!stopping) {
     const task = pickTask();
     if (!task) {
+      stats.idlePolls++;
       await new Promise((r) => setTimeout(r, 40));
       continue;
     }
@@ -569,13 +649,24 @@ async function worker() {
 
 async function main() {
   try { fs.writeFileSync(LOG_FILE, ''); } catch {}
-  const seeds = fs.readFileSync(SEEDS_FILE, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'));
+  let existentes = { files: 0, records: 0 };
+  if (APPEND) {
+    existentes = loadExisting();
+    log(`modo acrescentar: ${existentes.records} registros em ${existentes.files} arquivo(s) | ${seen.size} URLs ja vistas | ${existingHosts.size} hosts existentes | proximo id=${nextId + 1}`);
+  }
+  const seeds = fs.readFileSync(SEEDS_FILE, 'utf8').split(/\r?\n/).map((l) => l.trim()).filter((l) => l && !l.startsWith('#'))
+    .filter((l, i, arr) => arr.indexOf(l) === i);
   let seeded = 0;
   for (const s of seeds) {
     const u = normalizeUrl(s);
     if (u && addUrl(u, 0)) seeded++;
   }
-  log(`inicio: ${seeded} sementes | max=${MAX_PAGES} | concorrencia=${CONCURRENCY} | limite=${MAX_MINUTES} min | arquivo_max=${FILE_LIMIT} bytes | max_hosts=${MAX_HOSTS}`);
+  let seededLinks = 0;
+  for (const u of seedLinkCandidates) {
+    if (addUrl(u, 0)) seededLinks++;
+  }
+  const modo = APPEND ? (ONLY_EXISTING ? 'somente-sites-atuais' : ONLY_NEW_HOSTS ? 'somente-sites-novos' : 'todos-os-hosts') : 'nova-coleta';
+  log(`inicio: modo=${modo} | ${seeded} sementes | ${seededLinks} links dos registros atuais | fila=${totalQueued} | hosts=${hostList.length} | max=${TARGET_PAGES} | concorrencia=${CONCURRENCY} | limite=${MAX_MINUTES} min | arquivo_max=${FILE_LIMIT} bytes | max_hosts=${MAX_HOSTS} | host_cap=${HOST_CAP}`);
 
   const timer = setInterval(() => {
     progress();
@@ -597,6 +688,9 @@ async function main() {
     gerado_em: new Date().toISOString(),
     duracao_segundos: Math.round(secs),
     paginas_capturadas: stats.captured,
+    total_registros_no_indice: existentes.records + stats.captured,
+    registros_anteriores: existentes.records,
+    modo,
     tentativas: stats.attempts,
     hosts_conhecidos: hostList.length,
     hosts_com_paginas: hostList.filter((h) => h.captured > 0).length,
@@ -613,7 +707,7 @@ async function main() {
     campos: ['id', 'url', 'final_url', 'status', 'content_type', 'lang', 'title', 'description', 'keywords', 'canonical', 'headings', 'text', 'links', 'links_count', 'word_count', 'depth', 'fetched_at', 'elapsed_ms', 'size_bytes'],
     user_agent: UA,
   };
-  fs.writeFileSync(path.join(ROOT, 'relatorio.json'), JSON.stringify(report, null, 2) + '\n');
+  fs.writeFileSync(path.join(ROOT, REPORT_NAME), JSON.stringify(report, null, 2) + '\n');
   progress(true);
   log(`fim: ${stats.captured} paginas em ${secs.toFixed(1)}s | ${writer.files.length} arquivo(s) | ${(writer.totalBytes / (1024 * 1024)).toFixed(2)} MB`);
   process.exit(0);
