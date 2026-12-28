@@ -7,9 +7,11 @@ Crawler de páginas web para motor de busca. Percorre sites a partir de sementes
 - `crawler.mjs` — crawler (Node.js 18+, sem dependências).
 - `seeds.txt` — URLs iniciais.
 - `pack.mjs` — gera `rastro-dados.zip` com todos os dados e o código.
+- `build_site.mjs` — gera o índice leve da página de busca em `docs/indice/`.
 - `dados/rastro-NNNN.jsonl` — um registro JSON por linha, arquivos de até 50 MB.
 - `rastro-dados.zip` — todos os arquivos compactados.
 - `relatorio.json` — estatísticas da coleta.
+- `docs/index.html` — página de busca estática publicada no GitHub Pages.
 
 ## Resultado da coleta (28/12/2026)
 
@@ -27,10 +29,23 @@ Crawler de páginas web para motor de busca. Percorre sites a partir de sementes
 
 `rastro-dados.zip` contém todos os arquivos JSONL, `relatorio.json`, `README.md` e o código-fonte.
 
+## Página de busca (GitHub Pages)
+
+A página fica online em: **https://pitocoofc.github.io/rastro-web-index/**
+
+Ela carrega 25 partes JSON com um resumo de cada uma das 50.000 páginas (título, descrição, cabeçalhos, início do texto) e faz a busca no próprio navegador, sem servidor. A busca aceita várias palavras, ignora acentos e maiúsculas, destaca os termos encontrados e ordena por relevância.
+
+```bash
+node build_site.mjs   # recria docs/indice/ a partir de dados/*.jsonl
+```
+
+O GitHub Pages publica a pasta `docs/` da branch `main`.
+
 ## Como rodar
 
 ```bash
 node crawler.mjs --max=50000 --concurrency=64 --minutes=75
+node build_site.mjs
 node pack.mjs
 ```
 

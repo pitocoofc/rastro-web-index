@@ -1,0 +1,474 @@
+<!doctype html>
+<html lang="pt-BR">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Rastro — Busca na Web</title>
+<meta name="description" content="Busque em 50 mil páginas da web indexadas pelo Rastro Web Index.">
+<style>
+  :root {
+    --bg: #fbfaf7;
+    --cartao: #ffffff;
+    --texto: #1c1b19;
+    --suave: #6b6862;
+    --linha: #e6e1d8;
+    --realce: #0a7c5a;
+    --realce-escuro: #075e44;
+    --realce-claro: #e3f4ed;
+    --marca: #fff3b0;
+    --sombra: 0 1px 2px rgba(28, 27, 25, .05), 0 8px 24px rgba(28, 27, 25, .06);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #14171a;
+      --cartao: #1c2126;
+      --texto: #eceff1;
+      --suave: #9aa5ad;
+      --linha: #2e363d;
+      --realce: #3ddc97;
+      --realce-escuro: #8ff0c4;
+      --realce-claro: #16352a;
+      --marca: #4b4212;
+      --sombra: 0 1px 2px rgba(0, 0, 0, .3), 0 8px 24px rgba(0, 0, 0, .25);
+    }
+  }
+  * { box-sizing: border-box; }
+  html { scroll-behavior: smooth; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--texto);
+    font: 16px/1.55 system-ui, -apple-system, "Segoe UI", Roboto, Helvetica, Arial, sans-serif;
+  }
+  a { color: var(--realce-escuro); }
+  .tops {
+    border-bottom: 1px solid var(--linha);
+    background: var(--bg);
+    padding: 28px 20px 18px;
+  }
+  .centro { max-width: 800px; margin: 0 auto; }
+  .marca {
+    display: flex; align-items: center; gap: 10px;
+    font-weight: 800; font-size: 26px; letter-spacing: -.02em;
+    margin-bottom: 18px;
+  }
+  .marca svg { width: 30px; height: 30px; flex: none; }
+  .marca small { font-weight: 500; font-size: 13px; color: var(--suave); letter-spacing: 0; margin-left: 2px; }
+  form { display: flex; gap: 10px; }
+  #q {
+    flex: 1; min-width: 0;
+    font: inherit; font-size: 17px;
+    padding: 13px 16px;
+    border: 1px solid var(--linha);
+    border-radius: 12px;
+    background: var(--cartao);
+    color: var(--texto);
+    box-shadow: var(--sombra);
+    outline: none;
+  }
+  #q:focus { border-color: var(--realce); box-shadow: 0 0 0 3px var(--realce-claro); }
+  button {
+    font: inherit; font-weight: 600; cursor: pointer;
+    border: 0; border-radius: 12px;
+    padding: 12px 22px;
+    background: var(--realce); color: #fff;
+  }
+  @media (prefers-color-scheme: dark) { button { color: #0c1a14; } }
+  button:hover { background: var(--realce-escuro); }
+  button:focus-visible, #q:focus-visible, a:focus-visible { outline: 3px solid var(--realce); outline-offset: 2px; }
+  .status { margin-top: 12px; font-size: 13px; color: var(--suave); min-height: 20px; }
+  .barra { height: 4px; background: var(--linha); border-radius: 99px; overflow: hidden; margin-top: 6px; display: none; }
+  .barra.ativa { display: block; }
+  .barra > div { height: 100%; width: 0; background: var(--realce); transition: width .2s ease; }
+  main { padding: 24px 20px 48px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
+  .chip {
+    border: 1px solid var(--linha); background: var(--cartao); color: var(--texto);
+    border-radius: 99px; padding: 6px 14px; font-size: 14px; font-weight: 500;
+  }
+  .chip:hover { border-color: var(--realce); color: var(--realce-escuro); background: var(--realce-claro); }
+  .dica { color: var(--suave); font-size: 14px; margin: 8px 0 0; }
+  #info { font-size: 13px; color: var(--suave); margin: 0 0 14px; }
+  #resultados { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; gap: 14px; }
+  .resultado {
+    background: var(--cartao);
+    border: 1px solid var(--linha);
+    border-radius: 14px;
+    padding: 14px 16px;
+    overflow-wrap: anywhere;
+  }
+  .resultado .site { font-size: 12px; color: var(--suave); margin-bottom: 2px; }
+  .resultado .titulo {
+    font-size: 17px; font-weight: 650; line-height: 1.35;
+    color: var(--realce-escuro); text-decoration: none;
+  }
+  .resultado .titulo:hover { text-decoration: underline; }
+  .resultado .url { font-size: 12px; color: var(--suave); margin: 2px 0 6px; }
+  .resultado .trecho { margin: 0; font-size: 14px; color: var(--texto); }
+  mark { background: var(--marca); color: inherit; border-radius: 3px; padding: 0 1px; }
+  #mais { margin: 20px auto 0; display: none; background: var(--cartao); color: var(--realce-escuro); border: 1px solid var(--linha); }
+  #mais:hover { border-color: var(--realce); background: var(--realce-claro); }
+  #vazio { display: none; margin: 26px 0; padding: 20px; border: 1px dashed var(--linha); border-radius: 14px; color: var(--suave); }
+  #vazio strong { color: var(--texto); }
+  footer { border-top: 1px solid var(--linha); padding: 18px 20px 30px; font-size: 13px; color: var(--suave); }
+  footer a { color: var(--suave); }
+  @media (max-width: 520px) {
+    form { flex-direction: column; }
+    .marca { font-size: 23px; }
+  }
+</style>
+</head>
+<body>
+  <header class="tops">
+    <div class="centro">
+      <div class="marca">
+        <svg viewBox="0 0 32 32" fill="none" aria-hidden="true">
+          <circle cx="14" cy="14" r="9" stroke="currentColor" stroke-width="3"/>
+          <path d="M21 21l7 7" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>
+          <circle cx="6" cy="27" r="2" fill="#0a7c5a"/>
+          <circle cx="12" cy="29" r="1.5" fill="#0a7c5a" opacity=".6"/>
+          <circle cx="2" cy="22" r="1.5" fill="#0a7c5a" opacity=".6"/>
+        </svg>
+        Rastro <small>busca na web</small>
+      </div>
+      <form id="form-busca" role="search">
+        <input id="q" name="q" type="search" placeholder="Pesquise na web indexada…" autocomplete="off" spellcheck="false" aria-label="Termo de busca">
+        <button type="submit">Pesquisar</button>
+      </form>
+      <div id="status" class="status" role="status" aria-live="polite">Carregando índice…</div>
+      <div id="barra" class="barra"><div id="barra-preenchida"></div></div>
+    </div>
+  </header>
+
+  <main class="centro">
+    <section id="inicio">
+      <div class="chips" aria-label="Buscas sugeridas">
+        <button type="button" class="chip" data-q="motor de busca">motor de busca</button>
+        <button type="button" class="chip" data-q="javascript">javascript</button>
+        <button type="button" class="chip" data-q="python">python</button>
+        <button type="button" class="chip" data-q="robots.txt">robots.txt</button>
+        <button type="button" class="chip" data-q="wikipedia">wikipedia</button>
+        <button type="button" class="chip" data-q="linux">linux</button>
+        <button type="button" class="chip" data-q="banco de dados">banco de dados</button>
+      </div>
+      <p class="dica">Digite uma ou mais palavras. A busca procura em títulos, descrições, cabeçalhos e no início do texto de cada página. Pressione <kbd>/</kbd> para focar a caixa.</p>
+    </section>
+
+    <p id="info" hidden></p>
+    <ol id="resultados"></ol>
+    <button id="mais" type="button">Mostrar mais resultados</button>
+    <div id="vazio" role="status"></div>
+  </main>
+
+  <footer>
+    <div class="centro">
+      <span id="rodape-indice">Rastro Web Index</span> ·
+      <a href="https://github.com/pitocoofc/rastro-web-index" target="_blank" rel="noopener">código e dados no GitHub</a>
+    </div>
+  </footer>
+
+<script>
+(() => {
+  'use strict';
+
+  const $ = (sel) => document.querySelector(sel);
+  const LIMITE = 20;
+  const CAMPOS = { URL: 1, SITE: 1, TITULO: 9, CABECALHOS: 5, CHAVES: 4, DESCRICAO: 3, TEXTO: 1.5 };
+
+  const estado = {
+    docs: [],
+    carregando: true,
+    consulta: '',
+    termos: [],
+    achados: [],
+    mostrados: 0,
+    ultimaDuracao: 0,
+    partesOk: 0,
+    partesTotal: 0,
+    falhas: 0,
+    manifest: null,
+  };
+
+  const elQ = $('#q');
+  const elForm = $('#form-busca');
+  const elStatus = $('#status');
+  const elBarra = $('#barra');
+  const elBarraFill = $('#barra-preenchida');
+  const elInfo = $('#info');
+  const elLista = $('#resultados');
+  const elMais = $('#mais');
+  const elVazio = $('#vazio');
+  const elInicio = $('#inicio');
+  const elRodape = $('#rodape-indice');
+
+  function escapar(s) {
+    return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+  }
+
+  function normalizar(s) {
+    return String(s).toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase();
+  }
+
+  function tokenizar(s) {
+    return (normalizar(s).match(/[\p{L}\p{N}]+/gu) || []).filter((t) => t.length > 0);
+  }
+
+  function mapaNormalizado(texto) {
+    let norm = '';
+    const ini = [];
+    const fim = [];
+    let pos = 0;
+    for (const ch of texto) {
+      const n = normalizar(ch);
+      for (let k = 0; k < n.length; k++) {
+        norm += n[k];
+        ini.push(pos);
+        fim.push(pos + ch.length);
+      }
+      pos += ch.length;
+    }
+    return { norm, ini, fim };
+  }
+
+  function destacar(texto, termos) {
+    if (!texto) return '';
+    const { norm, ini, fim } = mapaNormalizado(texto);
+    const marcas = new Uint8Array(texto.length);
+    for (const t of termos) {
+      if (!t) continue;
+      let de = 0;
+      while (true) {
+        const p = norm.indexOf(t, de);
+        if (p === -1) break;
+        const a = ini[p];
+        const b = fim[p + t.length - 1];
+        for (let k = a; k < b; k++) marcas[k] = 1;
+        de = p + t.length;
+      }
+    }
+    let out = '';
+    let aberto = false;
+    for (let k = 0; k < texto.length; k++) {
+      if (marcas[k] && !aberto) { out += '<mark>'; aberto = true; }
+      else if (!marcas[k] && aberto) { out += '</mark>'; aberto = false; }
+      out += escapar(texto[k]);
+    }
+    if (aberto) out += '</mark>';
+    return out;
+  }
+
+  function preparar(d) {
+    const [id, url, titulo, descricao, chaves, cabecalhos, texto, site, idioma, palavras, links] = d;
+    const doc = { id, url, titulo, descricao, chaves, cabecalhos, texto, site, idioma, palavras, links };
+    doc.nTitulo = normalizar(titulo);
+    doc.nCab = normalizar(cabecalhos);
+    doc.nChaves = normalizar(chaves);
+    doc.nDesc = normalizar(descricao);
+    doc.nTexto = normalizar(texto);
+    doc.nUrl = normalizar(url);
+    return doc;
+  }
+
+  function urlSegura(u) {
+    try {
+      const p = new URL(u);
+      return p.protocol === 'http:' || p.protocol === 'https:' ? p.href : '#';
+    } catch { return '#'; }
+  }
+
+  function atualizarCarregamento() {
+    const pct = estado.partesTotal ? Math.round((estado.partesOk / estado.partesTotal) * 100) : 0;
+    elBarraFill.style.width = pct + '%';
+    elStatus.textContent = `Carregando índice… ${estado.partesOk}/${estado.partesTotal} partes (${estado.docs.length.toLocaleString('pt-BR')} páginas)`;
+  }
+
+  function statusPronto() {
+    const m = estado.manifest;
+    if (!m) return;
+    if (estado.falhas > 0) {
+      elStatus.textContent = `${estado.docs.length.toLocaleString('pt-BR')} páginas carregadas (${estado.falhas} parte(s) falharam — recarregue a página para tentar de novo).`;
+      return;
+    }
+    elStatus.textContent = `${m.total.toLocaleString('pt-BR')} páginas de ${m.sites} sites indexadas e prontas para busca.`;
+  }
+
+  function mostrarInicio() {
+    elInicio.hidden = false;
+    elInfo.hidden = true;
+    elLista.innerHTML = '';
+    elVazio.style.display = 'none';
+    elMais.style.display = 'none';
+  }
+
+  function buscar(consulta, atualizarUrl) {
+    estado.consulta = consulta.trim();
+    if (atualizarUrl) {
+      const u = new URL(location.href);
+      if (estado.consulta) u.searchParams.set('q', estado.consulta);
+      else u.searchParams.delete('q');
+      history.replaceState(null, '', u);
+    }
+    const termos = tokenizar(estado.consulta);
+    if (!estado.consulta || !termos.length) { mostrarInicio(); return; }
+    estado.termos = termos;
+    const frase = normalizar(estado.consulta).replace(/\s+/g, ' ').trim();
+
+    const t0 = performance.now();
+    const achados = [];
+    for (let i = 0; i < estado.docs.length; i++) {
+      const d = estado.docs[i];
+      let score = 0;
+      let ok = true;
+      for (let j = 0; j < termos.length; j++) {
+        const t = termos[j];
+        let s = 0;
+        if (d.nTitulo.includes(t)) s += CAMPOS.TITULO;
+        if (d.nCab.includes(t)) s += CAMPOS.CABECALHOS;
+        if (d.nChaves.includes(t)) s += CAMPOS.CHAVES;
+        if (d.nDesc.includes(t)) s += CAMPOS.DESCRICAO;
+        if (d.nTexto.includes(t)) s += CAMPOS.TEXTO;
+        if (d.nUrl.includes(t)) s += CAMPOS.URL;
+        if (!s) { ok = false; break; }
+        score += s;
+      }
+      if (!ok) continue;
+      if (termos.length > 1) {
+        if (d.nTitulo.includes(frase)) score += 10;
+        if (d.nDesc.includes(frase) || d.nTexto.includes(frase) || d.nCab.includes(frase)) score += 3;
+      }
+      achados.push({ d, score });
+    }
+    achados.sort((a, b) => b.score - a.score || a.d.id - b.d.id);
+    estado.ultimaDuracao = Math.max(1, Math.round(performance.now() - t0));
+    estado.achados = achados;
+    estado.mostrados = 0;
+    renderizarResultados();
+    if (atualizarUrl) window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function renderizarResultados() {
+    const total = estado.achados.length;
+    elInicio.hidden = true;
+    elLista.innerHTML = '';
+    estado.mostrados = 0;
+    elInfo.hidden = false;
+    const parcial = estado.carregando ? ' — índice ainda carregando, resultados parciais' : '';
+    elInfo.textContent = `${total.toLocaleString('pt-BR')} ${total === 1 ? 'resultado' : 'resultados'} para “${estado.consulta}” em ${estado.ultimaDuracao} ms${parcial}`;
+    if (total === 0) {
+      elVazio.innerHTML = `<strong>Nenhum resultado para “${escapar(estado.consulta)}”.</strong><br>Tente palavras mais curtas, sinônimos ou verifique a acentuação. A busca cobre títulos, descrições, cabeçalhos e o início do texto das ${estado.docs.length.toLocaleString('pt-BR')} páginas carregadas.`;
+      elVazio.style.display = 'block';
+      elMais.style.display = 'none';
+      return;
+    }
+    elVazio.style.display = 'none';
+    mostrarMais();
+  }
+
+  function mostrarMais() {
+    const fim = Math.min(estado.mostrados + LIMITE, estado.achados.length);
+    const frag = document.createDocumentFragment();
+    for (let i = estado.mostrados; i < fim; i++) {
+      const d = estado.achados[i].d;
+      const li = document.createElement('li');
+      li.className = 'resultado';
+      const base = d.descricao && d.descricao.length >= 40 ? d.descricao : d.texto;
+      const trecho = base || d.cabecalhos || 'Sem descrição disponível.';
+      const meta = [d.site, d.idioma || null, d.palavras ? `${Number(d.palavras).toLocaleString('pt-BR')} palavras` : null].filter(Boolean).map(escapar).join(' · ');
+      li.innerHTML =
+        `<div class="site">${meta}</div>` +
+        `<a class="titulo" href="${escapar(urlSegura(d.url))}" target="_blank" rel="noopener noreferrer">${destacar(d.titulo || d.url, estado.termos)}</a>` +
+        `<div class="url">${escapar(d.url)}</div>` +
+        `<p class="trecho">${destacar(trecho, estado.termos)}</p>`;
+      frag.appendChild(li);
+    }
+    elLista.appendChild(frag);
+    estado.mostrados = fim;
+    elMais.style.display = estado.mostrados < estado.achados.length ? 'block' : 'none';
+  }
+
+  async function carregarParte(nome) {
+    for (let tentativa = 0; tentativa < 2; tentativa++) {
+      try {
+        const r = await fetch('indice/' + nome, { cache: 'force-cache' });
+        if (!r.ok) throw new Error('HTTP ' + r.status);
+        return await r.json();
+      } catch (e) {
+        if (tentativa === 1) throw e;
+      }
+    }
+  }
+
+  async function carregarIndice() {
+    try {
+      const rm = await fetch('indice/manifest.json');
+      if (!rm.ok) throw new Error('manifest HTTP ' + rm.status);
+      const m = await rm.json();
+      estado.manifest = m;
+      estado.partesTotal = m.arquivos.length;
+      elRodape.textContent = `Rastro Web Index · ${m.total.toLocaleString('pt-BR')} páginas · ${m.sites} sites`;
+      elBarra.classList.add('ativa');
+      atualizarCarregamento();
+
+      let idx = 0;
+      const trabalhador = async () => {
+        while (idx < m.arquivos.length) {
+          const nome = m.arquivos[idx++];
+          try {
+            const parte = await carregarParte(nome);
+            for (const d of parte) estado.docs.push(preparar(d));
+            estado.partesOk++;
+          } catch (e) {
+            estado.falhas++;
+            console.error('Falha ao carregar', nome, e);
+          }
+          atualizarCarregamento();
+          if (estado.consulta) buscar(estado.consulta, false);
+        }
+      };
+      const concorrencia = Math.min(6, m.arquivos.length);
+      await Promise.all(Array.from({ length: concorrencia }, trabalhador));
+    } catch (e) {
+      console.error(e);
+      elStatus.textContent = 'Não foi possível carregar o índice. Verifique sua conexão e recarregue a página.';
+      return;
+    }
+    estado.carregando = false;
+    elBarra.classList.remove('ativa');
+    statusPronto();
+    if (estado.consulta) buscar(estado.consulta, false);
+  }
+
+  elForm.addEventListener('submit', (ev) => {
+    ev.preventDefault();
+    buscar(elQ.value, true);
+  });
+
+  elQ.addEventListener('input', () => {
+    if (elQ.value.trim() === '' && estado.consulta) buscar('', true);
+  });
+
+  elMais.addEventListener('click', mostrarMais);
+
+  document.addEventListener('click', (ev) => {
+    const chip = ev.target.closest('.chip');
+    if (!chip) return;
+    elQ.value = chip.dataset.q || '';
+    buscar(elQ.value, true);
+  });
+
+  document.addEventListener('keydown', (ev) => {
+    if (ev.key === '/' && document.activeElement !== elQ) {
+      ev.preventDefault();
+      elQ.focus();
+    }
+  });
+
+  const inicial = new URLSearchParams(location.search).get('q');
+  if (inicial) elQ.value = inicial;
+  if (inicial) estado.consulta = inicial.trim();
+  mostrarInicio();
+  carregarIndice();
+})();
+</script>
+</body>
+</html>

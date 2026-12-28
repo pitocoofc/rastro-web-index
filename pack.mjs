@@ -36,7 +36,7 @@ function collectEntries() {
     }
   };
   addDir('dados');
-  for (const f of ['README.md', 'relatorio.json', 'crawler.mjs', 'pack.mjs', 'seeds.txt', 'LICENSE']) {
+  for (const f of ['README.md', 'relatorio.json', 'crawler.mjs', 'build_site.mjs', 'pack.mjs', 'seeds.txt', 'LICENSE']) {
     if (fs.existsSync(path.join(ROOT, f))) entries.push(f);
   }
   return entries;
