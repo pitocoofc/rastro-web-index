@@ -1,0 +1,62 @@
+{
+  "projeto": "Rastro Web Index",
+  "gerado_em": "2026-12-28T16:37:20.169Z",
+  "duracao_segundos": 1688,
+  "paginas_capturadas": 50000,
+  "tentativas": 57918,
+  "hosts_conhecidos": 900,
+  "hosts_com_paginas": 86,
+  "urls_descobertas": 485485,
+  "bloqueadas_por_robots": 723,
+  "respostas_nao_html_ou_nao_200": 1998,
+  "tipos_ignorados": 1846,
+  "erros_de_rede": 3258,
+  "erros_de_parse": 0,
+  "total_bytes_jsonl": 184250601,
+  "total_mb_jsonl": 175.72,
+  "limite_bytes_por_arquivo": 52428800,
+  "arquivos": [
+    {
+      "file": "rastro-0001.jsonl",
+      "bytes": 52427926,
+      "records": 14904
+    },
+    {
+      "file": "rastro-0002.jsonl",
+      "bytes": 52427977,
+      "records": 14097
+    },
+    {
+      "file": "rastro-0003.jsonl",
+      "bytes": 52425726,
+      "records": 13940
+    },
+    {
+      "file": "rastro-0004.jsonl",
+      "bytes": 26968972,
+      "records": 7059
+    }
+  ],
+  "campos": [
+    "id",
+    "url",
+    "final_url",
+    "status",
+    "content_type",
+    "lang",
+    "title",
+    "description",
+    "keywords",
+    "canonical",
+    "headings",
+    "text",
+    "links",
+    "links_count",
+    "word_count",
+    "depth",
+    "fetched_at",
+    "elapsed_ms",
+    "size_bytes"
+  ],
+  "user_agent": "RastroBot/1.0 (+https://github.com/pitocoofc/rastro-web-index; crawler de indice web)"
+}
