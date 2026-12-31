@@ -80,6 +80,15 @@
   .barra { height: 4px; background: var(--linha); border-radius: 99px; overflow: hidden; margin-top: 6px; display: none; }
   .barra.ativa { display: block; }
   .barra > div { height: 100%; width: 0; background: var(--realce); transition: width .2s ease; }
+  .controles { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; margin-top: 12px; font-size: 14px; color: var(--suave); }
+  .controles[hidden] { display: none; }
+  .controles select {
+    font: inherit; color: var(--texto); background: var(--cartao);
+    border: 1px solid var(--linha); border-radius: 10px; padding: 7px 10px;
+  }
+  .controles button { padding: 8px 16px; font-size: 14px; background: var(--cartao); color: var(--realce-escuro); border: 1px solid var(--linha); }
+  .controles button:hover { border-color: var(--realce); background: var(--realce-claro); }
+  .controles button:disabled { opacity: .5; cursor: default; }
   main { padding: 24px 20px 48px; }
   .chips { display: flex; flex-wrap: wrap; gap: 8px; margin: 4px 0 10px; }
   .chip {
@@ -137,6 +146,16 @@
       </form>
       <div id="status" class="status" role="status" aria-live="polite">Carregando índice…</div>
       <div id="barra" class="barra"><div id="barra-preenchida"></div></div>
+      <div id="controles" class="controles" hidden>
+        <label for="quanto">Páginas para carregar:</label>
+        <select id="quanto">
+          <option value="5000">5.000</option>
+          <option value="20000" selected>20.000</option>
+          <option value="50000">50.000</option>
+          <option value="0">Todas</option>
+        </select>
+        <button id="mais-indice" type="button">Carregar mais</button>
+      </div>
     </div>
   </header>
 
@@ -178,6 +197,9 @@
   const estado = {
     docs: [],
     carregando: true,
+    carregandoMais: false,
+    proximaParte: 0,
+    alvoPartes: 0,
     consulta: '',
     termos: [],
     achados: [],
@@ -200,6 +222,9 @@
   const elVazio = $('#vazio');
   const elInicio = $('#inicio');
   const elRodape = $('#rodape-indice');
+  const elControles = $('#controles');
+  const elQuanto = $('#quanto');
+  const elMaisIndice = $('#mais-indice');
 
   function escapar(s) {
     return String(s).replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -277,19 +302,84 @@
   }
 
   function atualizarCarregamento() {
-    const pct = estado.partesTotal ? Math.round((estado.partesOk / estado.partesTotal) * 100) : 0;
+    const alvo = estado.alvoPartes || estado.partesTotal || 1;
+    const pct = Math.min(100, Math.round((estado.partesOk / alvo) * 100));
     elBarraFill.style.width = pct + '%';
-    elStatus.textContent = `Carregando índice… ${estado.partesOk}/${estado.partesTotal} partes (${estado.docs.length.toLocaleString('pt-BR')} páginas)`;
+    elStatus.textContent = `Carregando índice… ${estado.partesOk}/${alvo} partes (${estado.docs.length.toLocaleString('pt-BR')} páginas)`;
   }
 
   function statusPronto() {
     const m = estado.manifest;
     if (!m) return;
-    if (estado.falhas > 0) {
-      elStatus.textContent = `${estado.docs.length.toLocaleString('pt-BR')} páginas carregadas (${estado.falhas} parte(s) falharam — recarregue a página para tentar de novo).`;
+    const carregadas = estado.docs.length.toLocaleString('pt-BR');
+    const total = m.total.toLocaleString('pt-BR');
+    const falha = estado.falhas > 0 ? ` (${estado.falhas} parte(s) falharam — tente carregar mais de novo).` : '';
+    if (estado.proximaParte < m.arquivos.length) {
+      elStatus.textContent = `${carregadas} de ${total} páginas carregadas. Use “Carregar mais” para buscar nas demais.${falha}`;
       return;
     }
-    elStatus.textContent = `${m.total.toLocaleString('pt-BR')} páginas de ${m.sites} sites indexadas e prontas para busca.`;
+    elStatus.textContent = `${total} páginas de ${m.sites} sites indexadas e prontas para busca.${falha}`;
+  }
+
+  function partesPorVez() {
+    const m = estado.manifest;
+    const tam = m.tamanho_parte || 2000;
+    const v = Number(elQuanto.value) || 0;
+    if (v <= 0) return m.arquivos.length;
+    return Math.max(1, Math.ceil(v / tam));
+  }
+
+  function atualizarBotoes() {
+    const m = estado.manifest;
+    if (!m) return;
+    const restantes = m.arquivos.length - estado.proximaParte;
+    elControles.hidden = false;
+    elQuanto.disabled = estado.carregandoMais;
+    elMaisIndice.disabled = estado.carregandoMais || restantes <= 0;
+    if (restantes <= 0) {
+      elMaisIndice.textContent = 'Todas as páginas carregadas';
+    } else {
+      const tam = m.tamanho_parte || 2000;
+      const qtd = Math.min(partesPorVez(), restantes) * tam;
+      elMaisIndice.textContent = `Carregar mais (+${qtd.toLocaleString('pt-BR')} páginas)`;
+    }
+  }
+
+  async function carregarLote(qtd) {
+    const m = estado.manifest;
+    if (!m || estado.carregandoMais) return;
+    const fim = Math.min(m.arquivos.length, estado.proximaParte + Math.max(1, qtd));
+    if (fim <= estado.proximaParte) return;
+    estado.carregandoMais = true;
+    estado.carregando = true;
+    estado.alvoPartes = estado.partesOk + (fim - estado.proximaParte);
+    elBarra.classList.add('ativa');
+    atualizarBotoes();
+    atualizarCarregamento();
+    const nomes = m.arquivos.slice(estado.proximaParte, fim);
+    estado.proximaParte = fim;
+    let idx = 0;
+    const trabalhador = async () => {
+      while (idx < nomes.length) {
+        const nome = nomes[idx++];
+        try {
+          const parte = await carregarParte(nome);
+          for (const d of parte) estado.docs.push(preparar(d));
+          estado.partesOk++;
+        } catch (e) {
+          estado.falhas++;
+          console.error('Falha ao carregar', nome, e);
+        }
+        atualizarCarregamento();
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(6, nomes.length) }, trabalhador));
+    estado.carregandoMais = false;
+    estado.carregando = false;
+    elBarra.classList.remove('ativa');
+    atualizarBotoes();
+    statusPronto();
+    if (estado.consulta) buscar(estado.consulta, false);
   }
 
   function mostrarInicio() {
@@ -409,37 +499,18 @@
       estado.manifest = m;
       estado.partesTotal = m.arquivos.length;
       elRodape.textContent = `Rastro Web Index · ${m.total.toLocaleString('pt-BR')} páginas · ${m.sites} sites`;
-      elBarra.classList.add('ativa');
-      atualizarCarregamento();
-
-      let idx = 0;
-      const trabalhador = async () => {
-        while (idx < m.arquivos.length) {
-          const nome = m.arquivos[idx++];
-          try {
-            const parte = await carregarParte(nome);
-            for (const d of parte) estado.docs.push(preparar(d));
-            estado.partesOk++;
-          } catch (e) {
-            estado.falhas++;
-            console.error('Falha ao carregar', nome, e);
-          }
-          atualizarCarregamento();
-          if (estado.consulta) buscar(estado.consulta, false);
-        }
-      };
-      const concorrencia = Math.min(6, m.arquivos.length);
-      await Promise.all(Array.from({ length: concorrencia }, trabalhador));
+      atualizarBotoes();
+      await carregarLote(partesPorVez());
+      return;
     } catch (e) {
       console.error(e);
       elStatus.textContent = 'Não foi possível carregar o índice. Verifique sua conexão e recarregue a página.';
       return;
     }
-    estado.carregando = false;
-    elBarra.classList.remove('ativa');
-    statusPronto();
-    if (estado.consulta) buscar(estado.consulta, false);
   }
+
+  elMaisIndice.addEventListener('click', () => carregarLote(partesPorVez()));
+  elQuanto.addEventListener('change', atualizarBotoes);
 
   elForm.addEventListener('submit', (ev) => {
     ev.preventDefault();
