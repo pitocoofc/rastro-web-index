@@ -1,6 +1,7 @@
 // Gera o indice de busca leve para a pagina estatica em ./docs.
 // Le os JSONL de ./dados e grava ./docs/indice/manifest.json + parte-NN.json
-// Uso: node build_site.mjs
+// Uso: node build_site.mjs [--dados-extra=E:/rastro-web-index/dados]
+// (tambem le os diretorios de RASTRO_DADOS_EXTRA, separados por ';')
 
 import fs from 'node:fs';
 import path from 'node:path';
@@ -8,6 +9,9 @@ import { fileURLToPath } from 'node:url';
 
 const ROOT = path.dirname(fileURLToPath(import.meta.url));
 const DATA_DIR = path.join(ROOT, 'dados');
+const extraArg = process.argv.find((a) => a.startsWith('--dados-extra='));
+const EXTRA_DIRS = (extraArg ? extraArg.slice('--dados-extra='.length) : (process.env.RASTRO_DADOS_EXTRA || '')).split(';').map((s) => s.trim()).filter(Boolean);
+const DATA_DIRS = [DATA_DIR, ...EXTRA_DIRS].filter((d) => fs.existsSync(d));
 const OUT_DIR = path.join(ROOT, 'docs', 'indice');
 const PART_SIZE = 2000;
 
@@ -52,9 +56,18 @@ function escolherTrecho(texto, max = 320) {
 
 const docs = [];
 const sites = new Set();
-const files = fs.readdirSync(DATA_DIR).filter((f) => f.endsWith('.jsonl')).sort();
-for (const f of files) {
-  const lines = fs.readFileSync(path.join(DATA_DIR, f), 'utf8').split('\n');
+const files = [];
+const nomesVistos = new Set();
+for (const dir of DATA_DIRS) {
+  for (const f of fs.readdirSync(dir).filter((n) => n.endsWith('.jsonl')).sort()) {
+    if (nomesVistos.has(f)) continue;
+    nomesVistos.add(f);
+    files.push(path.join(dir, f));
+  }
+}
+files.sort((a, b) => path.basename(a).localeCompare(path.basename(b)));
+for (const p of files) {
+  const lines = fs.readFileSync(p, 'utf8').split('\n');
   for (const line of lines) {
     if (!line) continue;
     let r;
@@ -107,7 +120,7 @@ const manifest = {
   partes: arquivos.length,
   tamanho_parte: PART_SIZE,
   gerado_em: new Date().toISOString(),
-  origem: 'Rastro Web Index — dados/rastro-*.jsonl',
+  origem: 'Rastro Web Index — dados/rastro-*.jsonl' + (DATA_DIRS.length > 1 ? ' + ' + EXTRA_DIRS.join('; ') : ''),
   campos: CAMPOS,
   arquivos,
 };

@@ -1,2 +1,13 @@
 crawler.log
 node_modules/
+mover-hd.log
+enviar-hf.log
+.hf-token
+.hf-enviados.json
+dados/
+docs/indice/
+rastro-dados*.zip
+estado.json
+relatorio-*.json
+crawler.pid
+crawler-run.log

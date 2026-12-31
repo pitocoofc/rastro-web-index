@@ -163,7 +163,7 @@
   <footer>
     <div class="centro">
       <span id="rodape-indice">Rastro Web Index</span> ·
-      <a href="https://github.com/pitocoofc/rastro-web-index" target="_blank" rel="noopener">código e dados no GitHub</a>
+      <a href="https://huggingface.co/datasets/KELVYN23213213123/rastro-web-index" target="_blank" rel="noopener">dados no Hugging Face</a>
     </div>
   </footer>
 
@@ -386,10 +386,13 @@
     elMais.style.display = estado.mostrados < estado.achados.length ? 'block' : 'none';
   }
 
+  // Os dados (JSONL e indice) ficam no Hugging Face; o GitHub Pages so hospeda esta pagina.
+  const BASE_DADOS = 'https://huggingface.co/datasets/KELVYN23213213123/rastro-web-index/resolve/main/indice/';
+
   async function carregarParte(nome) {
     for (let tentativa = 0; tentativa < 2; tentativa++) {
       try {
-        const r = await fetch('indice/' + nome, { cache: 'force-cache' });
+        const r = await fetch(BASE_DADOS + nome, { cache: 'force-cache' });
         if (!r.ok) throw new Error('HTTP ' + r.status);
         return await r.json();
       } catch (e) {
@@ -400,7 +403,7 @@
 
   async function carregarIndice() {
     try {
-      const rm = await fetch('indice/manifest.json');
+      const rm = await fetch(BASE_DADOS + 'manifest.json', { cache: 'no-cache' });
       if (!rm.ok) throw new Error('manifest HTTP ' + rm.status);
       const m = await rm.json();
       estado.manifest = m;

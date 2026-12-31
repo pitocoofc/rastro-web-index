@@ -2,14 +2,22 @@
 
 Crawler de páginas web para motor de busca. Percorre sites a partir de sementes, segue links internos e externos, respeita `robots.txt`, extrai título, descrição, palavras-chave, cabeçalhos, texto, links e metadados, e grava tudo em arquivos JSONL de até 50 MB.
 
+## Dados no Hugging Face
+
+Os arquivos JSONL (`dados/rastro-NNNN.jsonl`) e o índice da página (`indice/`) ficam no dataset público:
+**https://huggingface.co/datasets/KELVYN23213213123/rastro-web-index**
+
+O GitHub e o GitHub Pages servem só a página de busca (`docs/index.html`), que carrega o índice do Hugging Face.
+
 ## Estrutura
 
 - `crawler.mjs` — crawler (Node.js 18+, sem dependências).
 - `seeds.txt` — URLs iniciais (289 linhas, 281 URLs).
-- `pack.mjs` — gera os ZIPs (`rastro-dados.zip`, `rastro-dados-2.zip`, ...) com todos os dados e o código.
 - `build_site.mjs` — gera o índice leve da página de busca em `docs/indice/`.
-- `dados/rastro-NNNN.jsonl` — um registro JSON por linha, arquivos de até 50 MB.
-- `rastro-dados*.zip` — todos os arquivos compactados, divididos para cada ZIP ficar abaixo de 100 MB (limite do GitHub).
+- `enviar-hf.mjs` — envia os JSONL e o índice para o dataset no Hugging Face (retomável; `--loop` acompanha novos arquivos).
+- `mover-hd.mjs` — move para o HD externo os JSONL já fechados; roda junto com o crawler.
+- `pack.mjs` — gera ZIPs locais com todos os dados e o código (opcional; não vão mais para o GitHub).
+- `dados/rastro-NNNN.jsonl` — um registro JSON por linha, arquivos de até 50 MB (não versionados: ficam no HD e no Hugging Face).
 - `relatorio.json` — estatísticas das coletas.
 - `docs/index.html` — página de busca estática publicada no GitHub Pages.
 
@@ -57,7 +65,8 @@ A página fica online em: **https://pitocoofc.github.io/rastro-web-index/**
 Ela carrega partes JSON com um resumo de cada uma das 130.000 páginas (título, descrição, cabeçalhos, início do texto) e faz a busca no próprio navegador, sem servidor. A busca aceita várias palavras, ignora acentos e maiúsculas, destaca os termos encontrados e ordena por relevância.
 
 ```bash
-node build_site.mjs   # recria docs/indice/ a partir de dados/*.jsonl
+node build_site.mjs --dados-extra=E:/rastro-web-index/dados   # recria docs/indice/ com todos os JSONL
+node enviar-hf.mjs --loop --segundos=60                         # envia os arquivos ao Hugging Face
 ```
 
 O GitHub Pages publica a pasta `docs/` da branch `main`.
@@ -83,6 +92,19 @@ Opções de expansão:
 - `--only-new-hosts` — só visita hosts que ainda não têm páginas no índice.
 - `--seed-existing-links` — usa os links dos registros atuais (filtrando páginas especiais, login e query string) como fila inicial.
 - `--timeout=10000` — tempo máximo de cada página, em ms.
+
+## Mover dados para o HD
+
+O script `mover-hd.mjs` roda junto com o crawler e envia para o HD externo (`E:/rastro-web-index/dados`) os arquivos `rastro-NNNN.jsonl` já fechados. Ele nunca move o arquivo mais novo de `dados/`, porque o crawler ainda está gravando nele. Copia, confere o hash SHA-256 e só então apaga o original.
+
+```bash
+node mover-hd.mjs                                  # destino padrao: E:/rastro-web-index/dados
+node mover-hd.mjs --dst=F:/rastro-dados --segundos=15 --estavel=15
+node build_site.mjs --dados-extra=E:/rastro-web-index/dados
+node pack.mjs --dados-extra=E:/rastro-web-index/dados
+```
+
+`build_site.mjs` e `pack.mjs` leem `dados/` e tambem os diretorios de `--dados-extra` (ou da variavel `RASTRO_DADOS_EXTRA`, separados por `;`).
 
 ## Campos de cada registro
 
